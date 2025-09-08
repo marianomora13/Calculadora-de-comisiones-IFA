@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calculadora de Comisiones IFA – Skandia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --sk-green-600:#007C40;
+      --sk-green-500:#00C240;
+      --sk-green-400:#52D400;
+      --sk-gray-900:#373737;
+      --sk-gray-700:#5B5B5B;
+      --sk-gray-500:#9B9B9B;
+      --sk-gray-300:#D0D0D0;
+      --sk-gray-100:#F2F2F2;
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:'Montserrat','Verdana',system-ui,sans-serif; background:#f8faf9; color:#111; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 24px 16px; }
+    .sk-header { background: var(--sk-green-600); color: #fff; }
+    .sk-tabs { display:flex; gap:8px; flex-wrap:wrap; }
+    .sk-tab { background:#f6f7f8; color:#333; border:none; padding:8px 12px; border-radius:10px; cursor:pointer; }
+    .sk-tab--active { background:var(--sk-green-500); color:#fff; }
+    .sk-btn { background:var(--sk-green-500); color:#fff; border:none; padding:10px 14px; border-radius:9999px; cursor:pointer; }
+    .sk-btn:hover { background:var(--sk-green-600); }
+    .sk-chip { background:#E8FBEF; color:var(--sk-green-600); padding:2px 6px; border-radius:6px; font-size:12px; }
+    .sk-card { background:#fff; border:1px solid var(--sk-gray-300); border-radius:14px; padding:16px; }
+    .sk-outline { border:1px solid var(--sk-gray-300); }
+    .sk-callout { background:#E8FBEF; border-left:4px solid var(--sk-green-500); padding:12px; border-radius:10px; }
+    .sk-thead th { background:#FAFAFA; }
+    table { width:100%; border-collapse: collapse; }
+    th, td { border:1px solid #ddd; padding:8px; }
+    .flex { display:flex; }
+    .justify-between { justify-content: space-between; }
+    .items-center { align-items:center; }
+    .gap-2 { gap:8px; }
+    .gap-3 { gap:12px; }
+    .grid { display:grid; gap:16px; }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    @media (min-width: 768px) {
+      .grid-4 { grid-template-columns: repeat(4, minmax(0,1fr)); }
+      .grid-5 { grid-template-columns: repeat(5, minmax(0,1fr)); }
+    }
+    input, select { width:100%; padding:10px; border:1px solid #d0d0d0; border-radius:10px; font-family:inherit; }
+    h1 { margin:0 0 16px; font-weight:700; }
+    h2 { margin:0 0 10px; font-weight:700; }
+    h3 { margin:0 0 8px; font-weight:600; }
+    .mt-2{margin-top:8px} .mt-3{margin-top:12px} .mt-4{margin-top:16px} .mt-6{margin-top:24px}
+    .mb-2{margin-bottom:8px} .mb-3{margin-bottom:12px} .mb-4{margin-bottom:16px} .mb-6{margin-bottom:24px}
+    .text-green { color: var(--sk-green-600); }
+    .progress { height:8px; background:#eee; border-radius:9999px; overflow:hidden; }
+    .progress > div { height:8px; background: var(--sk-green-500); }
+    .tag { font-size:12px; color:#666; }
+    .btn-icon { display:inline-flex; align-items:center; gap:8px; }
+    .icon { width:18px; height:18px; display:inline-block; }
+    .icon svg { width:18px; height:18px; vertical-align: middle; }
+  </style>
+</head>
+<body>
+  <header class="sk-header">
+    <div class="container">
+      <h1>Calculadora de Comisiones IFA – Canal Skandia</h1>
+      <div class="sk-tabs" id="tabs"></div>
+    </div>
+  </header>
+  <main class="container">
+    <div id="app"></div>
+  </main>
+
+  <!-- React & Babel -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+
+    const uid = () => `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+    const formatCOPint = (n) => (Number.isFinite(n) && n > 0 ? n.toLocaleString("es-CO") : "");
+    const parseCOP = (s) => { const d = String(s ?? "").replace(/[^0-9]/g, ""); return d ? parseInt(d, 10) : 0; };
+    const money = (v) => new Intl.NumberFormat("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:0}).format(Number.isFinite(v)?v:0);
+    const toMM = (v) => `$${((Number.isFinite(v)?v:0)/1_000_000).toFixed(1)}MM`;
+
+    const PARAMS = {
+      FPOB_UMBRAL_SALARIO: 4_982_250,
+      FPOB_TASA_BASE: 0.06,
+      FPOB_FACTOR: { empleados: 1, ifa: 0.5 },
+      CREA_AHORRO_TASA: { empleados: 0.78, ifa: 0.39 },
+      CREA_PATRIMONIO_TASA_ANUAL: { empleados: 0.0163, ifa: 0.00815 },
+      CREA_PATRIMONIO_CUOTA_FRACCION: 0.2,
+      CREA_PATRIMONIO_CUOTAS_OFFSETS: [0,2,4,6,8],
+      PV_FRONT_RATE: {
+        empleados: { fondoVoluntario: 0.0065, capitalSeguro: 0.0085, ahorroColectivo: 0.0, trasladosCS: 0.002 },
+        ifa: { fondoVoluntario: 0.0033, capitalSeguro: 0.0043, ahorroColectivo: 0.0, trasladosCS: 0.001 },
+      },
+      PV_FRONT_BONO_2IND: 0.0035,
+      PV_FRONT_MAX: 0.012,
+      PV_MANT_FACTOR: {
+        empleados: { fondoVoluntario: 0.091, capitalSeguro: 0.091, ahorroColectivo: 0.169, trasladosCS: 0.0 },
+        ifa: { fondoVoluntario: 0.0455, capitalSeguro: 0.0455, ahorroColectivo: 0.0845, trasladosCS: 0.0 },
+      },
+      SKANDIA_DAILY: 0.0000543,
+      INDICADORES: { IBC_MENSUAL_MIN: 25_000_000, APE_ANUAL_MIN: 4_000_000, NCCF_MIN_M1: 200_000_000, NCCF_MIN_M2PLUS: 250_000_000 },
+      SALVAVIDAS: { NCCF_MIN: 1_000_000_000, IBC_MENSUAL_MIN: 80_000_000, POLIZAS_MIN: 2 },
+    };
+
+    const tipoKey = (t) => (t==="fondoVoluntario"||t==="capitalSeguro"||t==="ahorroColectivo"||t==="trasladosCS"?t:"fondoVoluntario");
+
+    function COPInput({ value, onChange, placeholder="$0", className="" }) {
+      return (
+        <input type="text" inputMode="numeric"
+          value={formatCOPint(value)}
+          onChange={(e)=>onChange(parseCOP(e.target.value))}
+          placeholder={placeholder} className={className} />
+      );
+    }
+    function PercentInput({ value, onChange, placeholder="0%", className="" }) {
+      const display = Number.isFinite(value) && value > 0 ? `${value}%` : "";
+      const parsePct = (s) => { const d = String(s||"").replace(/[^0-9]/g,""); return d ? Math.min(100, parseInt(d,10)) : 0; };
+      return (
+        <input type="text" inputMode="numeric"
+          value={display} onChange={(e)=>onChange(parsePct(e.target.value))}
+          placeholder={placeholder} className={className} />
+      );
+    }
+
+    function BrandTabs({active, setActive}){
+      const tabs=[
+        {id:"resumen",label:"Resumen"},
+        {id:"produccion",label:"Producción"},
+        {id:"simulador",label:"Simulador"},
+        {id:"parametros",label:"Parámetros"},
+      ];
+      useEffect(()=>{
+        const el=document.getElementById("tabs");
+        if(!el) return;
+        el.innerHTML="";
+        tabs.forEach(t=>{
+          const b=document.createElement("button");
+          b.className="sk-tab"+(active===t.id?" sk-tab--active":"");
+          b.onclick=()=>setActive(t.id);
+          b.textContent=t.label;
+          el.appendChild(b);
+        });
+      },[active]);
+      return null;
+    }
+
+    function Simulador({ params }){
+      const [metaCOP, setMetaCOP] = useState(10_000_000);
+      const [esquema, setEsquema] = useState("ifa");
+      const [mfundScenario, setMfundScenario] = useState("base");
+      const [mix, setMix] = useState({ pvMFUND: 35, creaPatrimonio: 20, creaAhorro: 25, fpob: 20 });
+      const [avgFPOBSalario, setAvgFPOBSalario] = useState(5_000_000);
+      const [cpPlazo, setCpPlazo] = useState(14);
+      const [cpPipeline, setCpPipeline] = useState(false);
+
+      const presets = [
+        { name: "Balanceado", val: { pvMFUND: 35, creaPatrimonio: 20, creaAhorro: 25, fpob: 20 } },
+        { name: "PV fuerte", val: { pvMFUND: 45, creaPatrimonio: 20, creaAhorro: 20, fpob: 15 } },
+        { name: "Seguros fuerte", val: { pvMFUND: 25, creaPatrimonio: 35, creaAhorro: 25, fpob: 15 } },
+      ];
+
+      const normalize = (m) => {
+        const total = Object.values(m).reduce((a, b) => a + (Number.isFinite(+b) ? +b : 0), 0);
+        if (total <= 0) return { pvMFUND: 25, creaPatrimonio: 25, creaAhorro: 25, fpob: 25 };
+        const out = {}; Object.keys(m).forEach((k) => { out[k] = (m[k] / total) * 100; });
+        return out;
+      };
+
+      const mfBase = params.PV_FRONT_RATE[esquema].fondoVoluntario;
+      const mfApplied = mfundScenario === "base" ? mfBase : (mfundScenario === "plus035" ? Math.min(params.PV_FRONT_MAX, mfBase + params.PV_FRONT_BONO_2IND) : params.PV_FRONT_MAX);
+
+      const sim = useMemo(() => {
+        const mixN = normalize(mix);
+        const cuota = cpPipeline ? 1 : params.CREA_PATRIMONIO_CUOTA_FRACCION;
+        const plazoAnios = clamp(cpPlazo, 1, 14);
+        const cpRate = params.CREA_PATRIMONIO_TASA_ANUAL[esquema] * plazoAnios * cuota;
+
+        const rate = { pvMFUND: mfApplied, creaAhorro: params.CREA_AHORRO_TASA[esquema], creaPatrimonio: cpRate, fpob: params.FPOB_TASA_BASE * params.FPOB_FACTOR[esquema] };
+        const parts = { pvMFUND: metaCOP * (mixN.pvMFUND / 100), creaPatrimonio: metaCOP * (mixN.creaPatrimonio / 100), creaAhorro: metaCOP * (mixN.creaAhorro / 100), fpob: metaCOP * (mixN.fpob / 100) };
+        const need = {
+          pvMFUND: rate.pvMFUND > 0 ? Math.ceil(parts.pvMFUND / rate.pvMFUND) : 0,
+          creaAhorro: rate.creaAhorro > 0 ? Math.ceil(parts.creaAhorro / rate.creaAhorro) : 0,
+          creaPatrimonioPrima: rate.creaPatrimonio > 0 ? Math.ceil((parts.creaPatrimonio / rate.creaPatrimonio) / 12) : 0,
+          fpobIBC: rate.fpob > 0 ? Math.ceil(parts.fpob / rate.fpob) : 0,
+        };
+        const fpobClientes = avgFPOBSalario > 0 ? Math.ceil(need.fpobIBC / avgFPOBSalario) : 0;
+        return { mixN, rate, parts, need, fpobClientes, cuota, plazoAnios };
+      }, [mix, metaCOP, esquema, mfundScenario, avgFPOBSalario, params, cpPlazo, cpPipeline]);
+
+      const onMixChange = (key, nextVal) => {
+        const raw = Number(nextVal) || 0;
+        setMix((prev) => {
+          const other = Object.keys(prev).filter((k) => k !== key).reduce((s, k) => s + (Number(prev[k]) || 0), 0);
+          const maxForKey = Math.max(0, 100 - other);
+          return { ...prev, [key]: clamp(raw, 0, maxForKey) };
+        });
+      };
+
+      const mixSum = useMemo(() => Math.round(((Number(mix.pvMFUND)||0)+(Number(mix.creaPatrimonio)||0)+(Number(mix.creaAhorro)||0)+(Number(mix.fpob)||0)) * 10) / 10, [mix]);
+
+      return (
+        <div className="grid" style={{gap:24}}>
+          <div className="grid grid-4">
+            <div className="sk-card">
+              <h3 className="mb-2">Meta mensual (comisiones)</h3>
+              <COPInput value={metaCOP} onChange={setMetaCOP} placeholder="$10.000.000" />
+            </div>
+            <div className="sk-card">
+              <h3 className="mb-2">Esquema asumido</h3>
+              <select value={esquema} onChange={(e) => setEsquema(e.target.value)}>
+                <option value="ifa">IFA</option>
+                <option value="empleados">Empleados</option>
+              </select>
+              <div className="mt-3">
+                <label className="tag mb-2">MFUND Front</label>
+                <select value={mfundScenario} onChange={(e) => setMfundScenario(e.target.value)}>
+                  <option value="base">Base ({(params.PV_FRONT_RATE[esquema].fondoVoluntario * 100).toFixed(2)}%)</option>
+                  <option value="plus035">+0,35% (tope {(Math.min(params.PV_FRONT_MAX, params.PV_FRONT_RATE[esquema].fondoVoluntario + params.PV_FRONT_BONO_2IND) * 100).toFixed(2)}%)</option>
+                  <option value="max">Tope 1,20%</option>
+                </select>
+              </div>
+            </div>
+            <div className="sk-card">
+              <h3 className="mb-2">Crea Patrimonio – Parámetros</h3>
+              <div className="grid grid-2">
+                <div>
+                  <label className="tag mb-1">Plazo (años)</label>
+                  <input type="number" min="1" max="14" value={cpPlazo} onChange={(e) => setCpPlazo(clamp(parseInt(e.target.value||"1",10),1,14))} />
+                </div>
+                <div>
+                  <label className="tag mb-1">Modo pago</label>
+                  <select value={cpPipeline ? "pipeline" : "venta"} onChange={(e) => setCpPipeline(e.target.value === "pipeline")}>
+                    <option value="venta">Venta del mes (20%)</option>
+                    <option value="pipeline">Pipeline maduro (100%)</option>
+                  </select>
+                </div>
+              </div>
+              <p className="tag mt-2">Tasa del mes = tasa anual × plazo × {(sim.cuota*100).toFixed(0)}%</p>
+            </div>
+            <div className="sk-card">
+              <h3 className="mb-2">FPOB – Salario promedio por cliente</h3>
+              <COPInput value={avgFPOBSalario} onChange={setAvgFPOBSalario} placeholder="$5.000.000" />
+              <p className="tag mt-2">Se usa para estimar # clientes IBC. La comisión FPOB paga mes + 4.</p>
+            </div>
+          </div>
+
+          <div className="sk-card">
+            <div className="flex items-center justify-between mb-3">
+              <h3>Distribución de la meta (debe ser integral)</h3>
+              <div className="flex gap-2">
+                {presets.map((p) => (
+                  <button key={p.name} onClick={() => setMix(p.val)} className="sk-tab">{p.name}</button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-4">
+              <div>
+                <label className="tag mb-1">PV MFUND (%)</label>
+                <PercentInput value={mix.pvMFUND} onChange={(v) => onMixChange("pvMFUND", v)} placeholder="35%" />
+              </div>
+              <div>
+                <label className="tag mb-1">Crea Patrimonio (%)</label>
+                <PercentInput value={mix.creaPatrimonio} onChange={(v) => onMixChange("creaPatrimonio", v)} placeholder="20%" />
+              </div>
+              <div>
+                <label className="tag mb-1">Crea Ahorro (%)</label>
+                <PercentInput value={mix.creaAhorro} onChange={(v) => onMixChange("creaAhorro", v)} placeholder="25%" />
+              </div>
+              <div>
+                <label className="tag mb-1">FPOB (%)</label>
+                <PercentInput value={mix.fpob} onChange={(v) => onMixChange("fpob", v)} placeholder="20%" />
+              </div>
+            </div>
+            <div className="flex items-center gap-3 mt-3">
+              <div className="progress" style={{flex:1}}><div style={{width: `${Math.min(100, mixSum)}%`}}></div></div>
+              <div className="tag">Total: {mixSum}% · Restante: {(Math.max(0, 100 - mixSum)).toFixed(1)}%</div>
+            </div>
+            <p className="tag mt-1">El total no puede superar 100%. Los campos se capan automáticamente.</p>
+          </div>
+
+          <div className="sk-card">
+            <h3 className="mb-3">Producción requerida</h3>
+            <div style={{overflowX:'auto'}}>
+              <table className="sk-outline">
+                <thead className="sk-thead"><tr><th>Producto</th><th style={{textAlign:'right'}}>% Meta</th><th style={{textAlign:'right'}}>Tasa aplicada</th><th style={{textAlign:'right'}}>Comisión asignada</th><th style={{textAlign:'right'}}>Producción requerida</th><th>Notas</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>PV MFUND (aportes/mes)</td>
+                    <td style={{textAlign:'right'}}>{sim.mixN.pvMFUND.toFixed(1)}%</td>
+                    <td style={{textAlign:'right'}}>{(sim.rate.pvMFUND * 100).toFixed(2)}%</td>
+                    <td style={{textAlign:'right'}}>{money(sim.parts.pvMFUND)}</td>
+                    <td style={{textAlign:'right'}}>{money(sim.need.pvMFUND)}</td>
+                    <td>MFUND Front {mfundScenario === "max" ? "(tope 1,2%)" : mfundScenario === "plus035" ? "+0,35%" : "base"}</td>
+                  </tr>
+                  <tr>
+                    <td>Crea Patrimonio (prima mensual)</td>
+                    <td style={{textAlign:'right'}}>{sim.mixN.creaPatrimonio.toFixed(1)}%</td>
+                    <td style={{textAlign:'right'}}>{(sim.rate.creaPatrimonio * 100).toFixed(2)}%</td>
+                    <td style={{textAlign:'right'}}>{money(sim.parts.creaPatrimonio)}</td>
+                    <td style={{textAlign:'right'}}>{money(sim.need.creaPatrimonioPrima)}</td>
+                    <td>{sim.cuota === 1 ? "Pipeline (100%)" : "Venta del mes (20%)"} · plazo {sim.plazoAnios} años</td>
+                  </tr>
+                  <tr>
+                    <td>Crea Ahorro (prima mensual)</td>
+                    <td style={{textAlign:'right'}}>{sim.mixN.creaAhorro.toFixed(1)}%</td>
+                    <td style={{textAlign:'right'}}>{(sim.rate.creaAhorro * 100).toFixed(0)}%</td>
+                    <td style={{textAlign:'right'}}>{money(sim.parts.creaAhorro)}</td>
+                    <td style={{textAlign:'right'}}>{money(sim.need.creaAhorro)}</td>
+                    <td>Pago inmediato</td>
+                  </tr>
+                  <tr>
+                    <td>FPOB (IBC comisionable)</td>
+                    <td style={{textAlign:'right'}}>{sim.mixN.fpob.toFixed(1)}%</td>
+                    <td style={{textAlign:'right'}}>{(sim.rate.fpob * 100).toFixed(2)}%</td>
+                    <td style={{textAlign:'right'}}>{money(sim.parts.fpob)}</td>
+                    <td style={{textAlign:'right'}}>{money(sim.need.fpobIBC)}</td>
+                    <td>≈ {sim.fpobClientes} cliente(s) con salario promedio {money(avgFPOBSalario)} · paga mes + 4</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="sk-card">
+            <h3 className="mb-2">Casos rápidos</h3>
+            <div className="flex gap-2" style={{flexWrap:'wrap'}}>
+              <button className="sk-tab" onClick={() => { setMetaCOP(10_000_000); setEsquema("ifa"); setMfundScenario("base"); setCpPlazo(14); setCpPipeline(false); setMix({ pvMFUND: 35, creaPatrimonio: 20, creaAhorro: 25, fpob: 20 }); }}>Meta 10M · IFA · base · CP 14a (20%)</button>
+              <button className="sk-tab" onClick={() => { setMetaCOP(20_000_000); setEsquema("empleados"); setMfundScenario("max"); setCpPlazo(14); setCpPipeline(true); setMix({ pvMFUND: 40, creaPatrimonio: 30, creaAhorro: 20, fpob: 10 }); }}>Meta 20M · Empleados · MFUND 1,2% · CP pipeline</button>
+              <button className="sk-tab" onClick={() => { setMetaCOP(15_000_000); setEsquema("ifa"); setMfundScenario("plus035"); setCpPlazo(10); setCpPipeline(false); setMix({ pvMFUND: 60, creaPatrimonio: 30, creaAhorro: 30, fpob: 30 }); }}>Stress: excede 100% (ver cap)</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function View(){
+      const [activeTab,setActiveTab]=useState("resumen");
+      const [mesActual,setMesActual]=useState(1);
+      const [data,setData]=useState(()=>({months:Array.from({length:12},(_,i)=>({id:i+1,fpob:[],fces:[],seguros:[],pensionesVoluntarias:[]}))}));
+      const safeNum = (n)=> (Number.isFinite(+n)?+n:0);
+
+      const calcularIndicadores=(mes)=>{
+        const mesData=data.months[mes-1];
+        const ibcMensual=mesData.fpob.reduce((s,fp)=>s+safeNum(fp.salario),0);
+        const ibcAcumulado=data.months.slice(0,mes).reduce((acc,m)=>acc+m.fpob.reduce((s,fp)=>s+safeNum(fp.salario),0),0);
+        const apeValor=mesData.seguros.reduce((s,x)=>s+(x.primaMensual?safeNum(x.primaMensual)*12:0),0);
+        const apePolizas=mesData.seguros.length;
+        const nccf=mesData.pensionesVoluntarias.reduce((s,p)=>s+safeNum(p.aportes),0);
+        const cumpleIBC=ibcMensual>=PARAMS.INDICADORES.IBC_MENSUAL_MIN || ibcAcumulado>=mes*PARAMS.INDICADORES.IBC_MENSUAL_MIN;
+        const cumpleAPE=apeValor>=PARAMS.INDICADORES.APE_ANUAL_MIN;
+        const cumpleNCCF=nccf>=(mes===1?PARAMS.INDICADORES.NCCF_MIN_M1:PARAMS.INDICADORES.NCCF_MIN_M2PLUS);
+        const indicadoresCumplidos=[cumpleIBC,cumpleAPE,cumpleNCCF].filter(Boolean).length;
+        const salvavidas = nccf>=PARAMS.SALVAVIDAS.NCCF_MIN || ibcMensual>=PARAMS.SALVAVIDAS.IBC_MENSUAL_MIN || apePolizas>=PARAMS.SALVAVIDAS.POLIZAS_MIN;
+        const esquema = salvavidas || indicadoresCumplidos>0 ? "empleados" : "ifa";
+        return { ibcMensual, ibcAcumulado, ape:apeValor, nccf, apePolizas, esquema, indicadoresCumplidos, cumpleIBC, cumpleAPE, cumpleNCCF, salvavidas };
+      };
+
+      const pvFrontRate=(tipo,esquemaMes,indMes)=>{
+        const key=tipoKey(tipo);
+        const base=PARAMS.PV_FRONT_RATE[esquemaMes][key]||0;
+        if(key==="fondoVoluntario"){
+          if(indMes.salvavidas || indMes.indicadoresCumplidos===3) return PARAMS.PV_FRONT_MAX;
+          if(indMes.indicadoresCumplidos===2) return Math.min(PARAMS.PV_FRONT_MAX, base + PARAMS.PV_FRONT_BONO_2IND);
+        }
+        return base;
+      };
+
+      const calcularComisionesMes=(mes)=>{
+        let total=0;
+        const breakdown={ fpob:0, creaAhorro:0, creaPatrimonio:0, pvFrontMFUND:0, pvFrontOtros:0, pvMant:0 };
+        const indMes=calcularIndicadores(mes);
+        const esquemaMes=indMes.esquema;
+        const mesData=data.months[mes-1];
+
+        if(mes>=5){
+          const mesVenta=mes-4;
+          const ventasFPOB=data.months[mesVenta-1]?.fpob || [];
+          const esquemaVenta=calcularIndicadores(mesVenta).esquema;
+          const factorVenta=PARAMS.FPOB_FACTOR[esquemaVenta]||0;
+          ventasFPOB.forEach(c=>{
+            const salario=safeNum(c.salario);
+            const tasa = salario>=PARAMS.FPOB_UMBRAL_SALARIO ? PARAMS.FPOB_TASA_BASE : 0;
+            const val = salario * tasa * factorVenta;
+            breakdown.fpob+=val; total+=val;
+          });
+        }
+
+        mesData.seguros.forEach(seg=>{
+          if(seg.tipo==="creaAhorro"){
+            const tasa = PARAMS.CREA_AHORRO_TASA[esquemaMes]||0;
+            const val = safeNum(seg.primaMensual) * tasa;
+            breakdown.creaAhorro+=val; total+=val;
+          }
+        });
+
+        const offsets=PARAMS.CREA_PATRIMONIO_CUOTAS_OFFSETS;
+        data.months.forEach((mData,idx)=>{
+          mData.seguros.filter(s=>s.tipo==="creaPatrimonio").forEach(seg=>{
+            const mesVenta=seg.mesVenta || (idx+1);
+            const diff = mes - mesVenta;
+            if(diff>=0 && offsets.includes(diff)){
+              const esquemaVenta=calcularIndicadores(mesVenta).esquema;
+              const tasaAnual=PARAMS.CREA_PATRIMONIO_TASA_ANUAL[esquemaVenta]||0;
+              const ape=safeNum(seg.primaMensual)*12;
+              const plazo=Math.min(safeNum(seg.plazo)||1,14);
+              const comisionTotal = ape*plazo*tasaAnual;
+              const val = comisionTotal * PARAMS.CREA_PATRIMONIO_CUOTA_FRACCION;
+              breakdown.creaPatrimonio+=val; total+=val;
+            }
+          });
+        });
+
+        mesData.pensionesVoluntarias.forEach(pv=>{
+          const rate=pvFrontRate(pv.tipo,esquemaMes,indMes);
+          const val = safeNum(pv.aportes)*rate;
+          if(tipoKey(pv.tipo)==="fondoVoluntario") breakdown.pvFrontMFUND+=val; else breakdown.pvFrontOtros+=val;
+          total+=val;
+        });
+
+        if(mes>=3){
+          const mesAccrual=mes-1;
+          const pvAccrual=data.months[mesAccrual-1]?.pensionesVoluntarias||[];
+          const esquemaAccrual=calcularIndicadores(mesAccrual).esquema;
+          const factors=PARAMS.PV_MANT_FACTOR[esquemaAccrual];
+          const daily=PARAMS.SKANDIA_DAILY;
+          pvAccrual.forEach(pv=>{
+            const key=tipoKey(pv.tipo); const factor=factors[key]||0;
+            if(factor<=0) return;
+            const comisionSkMensual = safeNum(pv.saldoPromedio)*daily*30;
+            const val = comisionSkMensual*factor;
+            breakdown.pvMant+=val; total+=val;
+          });
+        }
+
+        const mfBase=PARAMS.PV_FRONT_RATE[esquemaMes].fondoVoluntario;
+        const mfApplied=pvFrontRate("fondoVoluntario",esquemaMes,indMes);
+        return { total, breakdown, meta: { esquemaMes, mfRateApplied: mfApplied, baseRate: mfBase, mfBonusPct: Math.max(mfApplied-mfBase,0), salvavidas: indMes.salvavidas, indicadoresCumplidos: indMes.indicadoresCumplidos } };
+      };
+
+      const mesUI = data.months[mesActual-1];
+
+      const agregarItem=(producto)=>{
+        setData(prev=>{
+          const draft={...prev, months: prev.months.map(m=>({...m}))};
+          const nuevo={
+            fpob:{id:uid(),edad:30,salario:0,tipo:"transicion"},
+            fces:{id:uid(),aportes:0,retiros:0,saldoPromedio:0,tipo:"cp"},
+            seguros:{id:uid(),tipo:"creaAhorro",primaMensual:0,plazo:1,mesVenta:mesActual},
+            pensionesVoluntarias:{id:uid(),tipo:"fondoVoluntario",aportes:0,retiros:0,saldoPromedio:0},
+          }[producto];
+          draft.months[mesActual-1][producto]=[...draft.months[mesActual-1][producto], nuevo];
+          return draft;
+        });
+      };
+      const eliminarItem=(producto,id)=>{
+        setData(prev=>{
+          const draft={...prev, months: prev.months.map(m=>({...m}))};
+          draft.months[mesActual-1][producto]=draft.months[mesActual-1][producto].filter(x=>x.id!==id);
+          return draft;
+        });
+      };
+      const actualizarItem=(producto,id,campo,valor)=>{
+        setData(prev=>{
+          const draft={...prev, months: prev.months.map(m=>({...m}))};
+          const list=draft.months[mesActual-1][producto].map(it=>{
+            if(it.id!==id) return it;
+            if(campo==="tipo") return {...it,[campo]:valor};
+            return {...it,[campo]: Number.isFinite(+valor)?+valor:0};
+          });
+          draft.months[mesActual-1][producto]=list; return draft;
+        });
+      };
+
+      const resumenMeses=useMemo(()=>data.months.map((_,i)=>{
+        const mes=i+1; const ind=calcularIndicadores(mes); const {total, meta}=calcularComisionesMes(mes);
+        return { mes, comisiones: total, bonoMFUND: meta.mfBonusPct, salvavidas: meta.salvavidas, ...ind };
+      }),[data]);
+      const totalComisiones=useMemo(()=>resumenMeses.reduce((a,m)=>a+m.comisiones,0),[resumenMeses]);
+
+      return (
+        <div className="grid" style={{gap:24}}>
+          <BrandTabs active={activeTab} setActive={setActiveTab} />
+
+          {activeTab==="resumen" && (
+            <div className="grid" style={{gap:16}}>
+              <h2>Resumen General – 12 Meses</h2>
+              <div className="sk-callout">
+                <div className="flex justify-between items-center">
+                  <h3 className="mb-0">Total Comisiones Año</h3>
+                  <strong className="text-green" style={{fontSize:22}}>{money(totalComisiones)}</strong>
+                </div>
+              </div>
+              <div style={{overflowX:'auto'}}>
+                <table>
+                  <thead className="sk-thead">
+                    <tr><th>Mes</th><th>Comisiones</th><th>IBC Mensual</th><th>IBC Acumulado</th><th>APE</th><th>NCCF</th><th>Esquema</th><th># Indicadores</th><th>Bono MFUND</th><th>Salvavidas</th></tr>
+                  </thead>
+                  <tbody>
+                    {resumenMeses.map(({ mes, comisiones, ibcMensual, ibcAcumulado, ape, nccf, esquema, indicadoresCumplidos, bonoMFUND, salvavidas })=>(
+                      <tr key={mes}>
+                        <td>{mes}</td>
+                        <td className="text-green"><strong>{money(comisiones)}</strong></td>
+                        <td>{toMM(ibcMensual)}</td>
+                        <td>{toMM(ibcAcumulado)}</td>
+                        <td>{toMM(ape)}</td>
+                        <td>{toMM(nccf)}</td>
+                        <td><span className="sk-chip">{esquema.toUpperCase()}</span></td>
+                        <td style={{textAlign:'center'}}>{indicadoresCumplidos}/3</td>
+                        <td style={{textAlign:'center'}}>{(bonoMFUND*100).toFixed(2)}%</td>
+                        <td style={{textAlign:'center'}}><span className="sk-chip">{salvavidas?"ACTIVO":"NO"}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeTab==="produccion" && (
+            <div className="grid" style={{gap:16}}>
+              <div className="flex justify-between items-center">
+                <h2>Producción – Mes {mesActual}</h2>
+                <select value={mesActual} onChange={(e)=>setMesActual(parseInt(e.target.value,10))}>
+                  {Array.from({length:12},(_,i)=>(<option key={i+1} value={i+1}>Mes {i+1}</option>))}
+                </select>
+              </div>
+
+              {(()=>{
+                const ind=calcularIndicadores(mesActual);
+                const { total, breakdown, meta } = calcularComisionesMes(mesActual);
+                return (
+                  <div className="grid grid-4">
+                    <div className="sk-card">
+                      <h3>Esquema</h3>
+                      <div className="mt-2"><span className="sk-chip">{ind.esquema.toUpperCase()}</span></div>
+                      <div className="mt-2"><span className="sk-chip">{ind.salvavidas ? "Salvavidas ACTIVO" : "Sin Salvavidas"}</span></div>
+                    </div>
+                    <div className="sk-card">
+                      <h3>Indicadores</h3>
+                      <div><strong>{ind.indicadoresCumplidos}/3</strong></div>
+                      <div className="tag">IBC: {ind.cumpleIBC?"SÍ":"NO"} ({toMM(ind.ibcMensual)} / {toMM(ind.ibcAcumulado)})</div>
+                      <div className="tag">APE (valor): {ind.cumpleAPE?"SÍ":"NO"} ({toMM(ind.ape)})</div>
+                      <div className="tag">APE (pólizas): {ind.apePolizas} póliza(s)</div>
+                      <div className="tag">NCCF: {ind.cumpleNCCF?"SÍ":"NO"} ({toMM(ind.nccf)})</div>
+                    </div>
+                    <div className="sk-card">
+                      <h3>MFUND Front</h3>
+                      <div className="tag">Tasa aplicada: {(meta.mfRateApplied*100).toFixed(2)}%</div>
+                      <div className="tag">Bono sobre base: {(meta.mfBonusPct*100).toFixed(2)}%</div>
+                      <div className="tag">Tope: {(PARAMS.PV_FRONT_MAX*100).toFixed(2)}%</div>
+                    </div>
+                    <div className="sk-card">
+                      <h3>Comisión del Mes</h3>
+                      <div className="text-green" style={{fontSize:22, fontWeight:700}}>{money(total)}</div>
+                      <ul className="tag mt-2" style={{lineHeight:1.8}}>
+                        <li>FPOB: <strong>{money(breakdown.fpob)}</strong></li>
+                        <li>Crea Ahorro: <strong>{money(breakdown.creaAhorro)}</strong></li>
+                        <li>Crea Patrimonio: <strong>{money(breakdown.creaPatrimonio)}</strong></li>
+                        <li>PV Front MFUND: <strong>{money(breakdown.pvFrontMFUND)}</strong></li>
+                        <li>PV Front Otros: <strong>{money(breakdown.pvFrontOtros)}</strong></li>
+                        <li>PV Mant.: <strong>{money(breakdown.pvMant)}</strong></li>
+                      </ul>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="sk-card">
+                <h3 className="mb-2">FPOB (Fondo de Pensión Obligatoria)</h3>
+                {mesUI.fpob.length===0 ? (
+                  <p className="tag">No hay clientes FPOB registrados para este mes</p>
+                ) : (
+                  <div className="grid" style={{gap:12}}>
+                    {mesUI.fpob.map(c=>(
+                      <div key={c.id} className="sk-card" style={{background:'#F7FBF9'}}>
+                        <div className="grid grid-4">
+                          <div><label className="tag">Edad</label><input type="number" value={c.edad||""} onChange={(e)=>actualizarItem("fpob",c.id,"edad",e.target.value)} /></div>
+                          <div><label className="tag">Salario (COP)</label><COPInput value={c.salario||0} onChange={(val)=>actualizarItem("fpob",c.id,"salario",val)} placeholder="$5.000.000" /></div>
+                          <div><label className="tag">Tipo Cliente</label>
+                            <select value={c.tipo||"transicion"} onChange={(e)=>actualizarItem("fpob",c.id,"tipo",e.target.value)}>
+                              <option value="transicion">Transición</option>
+                              <option value="reforma">Reforma</option>
+                            </select>
+                          </div>
+                          <div className="flex" style={{alignItems:'end'}}>
+                            <button className="sk-btn" onClick={()=>eliminarItem("fpob",c.id)}>Eliminar</button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3" style={{textAlign:'center'}}><button className="sk-btn btn-icon" onClick={()=>agregarItem("fpob")}>Agregar Cliente FPOB</button></div>
+              </div>
+
+              <div className="sk-card">
+                <h3 className="mb-2">Seguros Crea</h3>
+                {mesUI.seguros.length===0 ? (
+                  <p className="tag">No hay pólizas registradas para este mes</p>
+                ) : (
+                  <div className="grid" style={{gap:12}}>
+                    {mesUI.seguros.map(s=>(
+                      <div key={s.id} className="sk-card" style={{background:'#FFF8F0'}}>
+                        <div className="grid grid-5">
+                          <div><label className="tag">Tipo de Seguro</label>
+                            <select value={s.tipo||"creaAhorro"} onChange={(e)=>actualizarItem("seguros",s.id,"tipo",e.target.value)}>
+                              <option value="creaAhorro">Crea Ahorro</option>
+                              <option value="creaPatrimonio">Crea Patrimonio</option>
+                            </select>
+                          </div>
+                          <div><label className="tag">Prima Mensual (COP)</label><COPInput value={s.primaMensual||0} onChange={(val)=>actualizarItem("seguros",s.id,"primaMensual",val)} placeholder="$500.000" /></div>
+                          {s.tipo==="creaPatrimonio" && (
+                            <>
+                              <div><label className="tag">Plazo (años)</label><input type="number" min="1" max="14" value={s.plazo||""} onChange={(e)=>actualizarItem("seguros",s.id,"plazo",e.target.value)} placeholder="14" /></div>
+                              <div><label className="tag">Mes de Venta</label>
+                                <select value={s.mesVenta||mesActual} onChange={(e)=>actualizarItem("seguros",s.id,"mesVenta",e.target.value)}>
+                                  {Array.from({length:12},(_,i)=>(<option key={i+1} value={i+1}>Mes {i+1}</option>))}
+                                </select>
+                              </div>
+                            </>
+                          )}
+                          <div className="flex" style={{alignItems:'end'}}>
+                            <button className="sk-btn" onClick={()=>eliminarItem("seguros",s.id)}>Eliminar</button>
+                          </div>
+                        </div>
+                        <div className="tag mt-2">
+                          {s.tipo==="creaAhorro" && "Pago inmediato: 78% / 39% (empleados / IFA)"}
+                          {s.tipo==="creaPatrimonio" && "Diferido: 5 cuotas del 20% en meses 0, +2, +4, +6, +8 desde la venta"}
+                          {Number.isFinite(+s.primaMensual) && +s.primaMensual>0 && (<div className="text-green mt-1"><strong>APE: {money(+s.primaMensual*12)}</strong></div>)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3" style={{textAlign:'center'}}><button className="sk-btn btn-icon" onClick={()=>agregarItem("seguros")}>Agregar Póliza</button></div>
+              </div>
+
+              <div className="sk-card">
+                <h3 className="mb-2">Pensiones Voluntarias</h3>
+                {mesUI.pensionesVoluntarias.length===0 ? (
+                  <p className="tag">No hay productos de Pensiones Voluntarias registrados para este mes</p>
+                ) : (
+                  <div className="grid" style={{gap:12}}>
+                    {mesUI.pensionesVoluntarias.map(p=>(
+                      <div key={p.id} className="sk-card" style={{background:'#F8F6FF'}}>
+                        <div className="grid grid-5">
+                          <div><label className="tag">Tipo</label>
+                            <select value={p.tipo||"fondoVoluntario"} onChange={(e)=>actualizarItem("pensionesVoluntarias",p.id,"tipo",e.target.value)}>
+                              <option value="fondoVoluntario">MFUND</option>
+                              <option value="capitalSeguro">Capital + Seguro</option>
+                              <option value="ahorroColectivo">Ahorro Colectivo</option>
+                              <option value="trasladosCS">Traslado C+S</option>
+                            </select>
+                          </div>
+                          <div><label className="tag">Aportes (COP)</label><COPInput value={p.aportes||0} onChange={(val)=>actualizarItem("pensionesVoluntarias",p.id,"aportes",val)} placeholder="$2.000.000" /></div>
+                          <div><label className="tag">Saldo Promedio (COP)</label><COPInput value={p.saldoPromedio||0} onChange={(val)=>actualizarItem("pensionesVoluntarias",p.id,"saldoPromedio",val)} placeholder="$50.000.000" /></div>
+                          <div className="flex" style={{alignItems:'end'}}><button className="sk-btn" onClick={()=>eliminarItem("pensionesVoluntarias",p.id)}>Eliminar</button></div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3" style={{textAlign:'center'}}><button className="sk-btn btn-icon" onClick={()=>agregarItem("pensionesVoluntarias")}>Agregar PV</button></div>
+              </div>
+            </div>
+          )}
+
+          {activeTab==="simulador" && (
+            <div className="grid" style={{gap:16}}>
+              <h2>Simulador de Metas</h2>
+              <Simulador params={PARAMS} />
+            </div>
+          )}
+
+          {activeTab==="parametros" && (
+            <div className="grid" style={{gap:16}}>
+              <h2>Parámetros</h2>
+              <div className="grid grid-2">
+                <div className="sk-card">
+                  <h3>FPOB</h3>
+                  <ul className="tag">
+                    <li>Umbral salario: {money(PARAMS.FPOB_UMBRAL_SALARIO)}</li>
+                    <li>Tasa base: {(PARAMS.FPOB_TASA_BASE*100).toFixed(2)}%</li>
+                    <li>Factor empleados/IFA: {PARAMS.FPOB_FACTOR.empleados} / {PARAMS.FPOB_FACTOR.ifa}</li>
+                  </ul>
+                </div>
+                <div className="sk-card">
+                  <h3>Seguros Crea</h3>
+                  <ul className="tag">
+                    <li>Crea Ahorro (empleados/IFA): {(PARAMS.CREA_AHORRO_TASA.empleados*100).toFixed(0)}% / {(PARAMS.CREA_AHORRO_TASA.ifa*100).toFixed(0)}%</li>
+                    <li>Crea Patrimonio anual (empleados/IFA): {(PARAMS.CREA_PATRIMONIO_TASA_ANUAL.empleados*100).toFixed(2)}% / {(PARAMS.CREA_PATRIMONIO_TASA_ANUAL.ifa*100).toFixed(2)}%</li>
+                    <li>Cuota por mes de pago: {(PARAMS.CREA_PATRIMONIO_CUOTA_FRACCION*100).toFixed(0)}% (5 cuotas)</li>
+                    <li>Offsets de pago: {PARAMS.CREA_PATRIMONIO_CUOTAS_OFFSETS.join(", ")}</li>
+                  </ul>
+                </div>
+                <div className="sk-card">
+                  <h3>PV – Front</h3>
+                  <ul className="tag">
+                    <li>MFUND (empleados/IFA): {(PARAMS.PV_FRONT_RATE.empleados.fondoVoluntario*100).toFixed(2)}% / {(PARAMS.PV_FRONT_RATE.ifa.fondoVoluntario*100).toFixed(2)}% (+0,35% con 2 ind., tope 1,2% con 3 ind. o Salvavidas)</li>
+                    <li>Capital+Seguro (empleados/IFA): {(PARAMS.PV_FRONT_RATE.empleados.capitalSeguro*100).toFixed(2)}% / {(PARAMS.PV_FRONT_RATE.ifa.capitalSeguro*100).toFixed(2)}%</li>
+                    <li>Ahorro Colectivo: {(PARAMS.PV_FRONT_RATE.empleados.ahorroColectivo*100).toFixed(2)}% / {(PARAMS.PV_FRONT_RATE.ifa.ahorroColectivo*100).toFixed(2)}%</li>
+                    <li>Traslados C+S: {(PARAMS.PV_FRONT_RATE.empleados.trasladosCS*100).toFixed(2)}% / {(PARAMS.PV_FRONT_RATE.ifa.trasladosCS*100).toFixed(2)}%</li>
+                  </ul>
+                </div>
+                <div className="sk-card">
+                  <h3>PV – Mantenimiento</h3>
+                  <ul className="tag">
+                    <li>Comisión Skandia mensual ref.: Saldo × {(PARAMS.SKANDIA_DAILY*100).toFixed(5)}% × 30 días</li>
+                    <li>Factor empleados – MFUND/Capital+Seguro: {(PARAMS.PV_MANT_FACTOR.empleados.fondoVoluntario*100).toFixed(2)}% · Ahorro Colectivo: {(PARAMS.PV_MANT_FACTOR.empleados.ahorroColectivo*100).toFixed(2)}%</li>
+                    <li>Factor IFA – MFUND/Capital+Seguro: {(PARAMS.PV_MANT_FACTOR.ifa.fondoVoluntario*100).toFixed(2)}% · Ahorro Colectivo: {(PARAMS.PV_MANT_FACTOR.ifa.ahorroColectivo*100).toFixed(2)}%</li>
+                    <li>Traslados C+S: 0% (no indicado)</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('app'));
+    root.render(<View/>);
+
+    // Tests de sanidad
+    (()=>{
+      console.assert(clamp(120,0,100)===100,'clamp upper');
+      console.assert(clamp(-5,0,100)===0,'clamp lower');
+      console.assert(parseCOP('1.234.567')===1234567,'parseCOP puntos');
+      console.assert(parseCOP('$5,000,000')===5000000,'parseCOP símbolos');
+    })();
+  </script>
+</body>
+</html>
